@@ -9,6 +9,7 @@ namespace Lidarr.Api.V1.Config
         public WriteAudioTagsType WriteAudioTags { get; set; }
         public bool ScrubAudioTags { get; set; }
         public bool EmbedCoverArt { get; set; }
+        public bool DownloadMediaCovers { get; set; }
     }
 
     public static class MetadataProviderConfigResourceMapper
@@ -21,6 +22,7 @@ namespace Lidarr.Api.V1.Config
                 WriteAudioTags = model.WriteAudioTags,
                 ScrubAudioTags = model.ScrubAudioTags,
                 EmbedCoverArt = model.EmbedCoverArt,
+                DownloadMediaCovers = model.DownloadMediaCovers,
             };
         }
     }

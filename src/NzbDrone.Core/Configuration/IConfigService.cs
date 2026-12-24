@@ -80,6 +80,7 @@ namespace NzbDrone.Core.Configuration
         WriteAudioTagsType WriteAudioTags { get; set; }
         bool ScrubAudioTags { get; set; }
         bool EmbedCoverArt { get; set; }
+        bool DownloadMediaCovers { get; set; }
 
         // Forms Auth
         string RijndaelPassphrase { get; }

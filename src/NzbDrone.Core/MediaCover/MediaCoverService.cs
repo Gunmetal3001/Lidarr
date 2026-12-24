@@ -37,6 +37,7 @@ namespace NzbDrone.Core.MediaCover
         private readonly IDiskProvider _diskProvider;
         private readonly ICoverExistsSpecification _coverExistsSpecification;
         private readonly IConfigFileProvider _configFileProvider;
+        private readonly IConfigService _configService;
         private readonly IEventAggregator _eventAggregator;
         private readonly Logger _logger;
 
@@ -54,6 +55,7 @@ namespace NzbDrone.Core.MediaCover
                                  IAppFolderInfo appFolderInfo,
                                  ICoverExistsSpecification coverExistsSpecification,
                                  IConfigFileProvider configFileProvider,
+                                 IConfigService configService,
                                  IEventAggregator eventAggregator,
                                  Logger logger)
         {
@@ -64,6 +66,7 @@ namespace NzbDrone.Core.MediaCover
             _diskProvider = diskProvider;
             _coverExistsSpecification = coverExistsSpecification;
             _configFileProvider = configFileProvider;
+            _configService = configService;
             _eventAggregator = eventAggregator;
             _logger = logger;
 
@@ -90,6 +93,17 @@ namespace NzbDrone.Core.MediaCover
                 foreach (var mediaCover in covers)
                 {
                     mediaCover.Url = _mediaCoverProxy.RegisterUrl(mediaCover.RemoteUrl);
+                }
+
+                return;
+            }
+
+            if (!_configService.DownloadMediaCovers)
+            {
+                // No local art for library items; the UI shows its placeholders
+                foreach (var mediaCover in covers)
+                {
+                    mediaCover.Url = null;
                 }
 
                 return;
@@ -138,6 +152,11 @@ namespace NzbDrone.Core.MediaCover
 
         private bool EnsureArtistCovers(Artist artist)
         {
+            if (!_configService.DownloadMediaCovers)
+            {
+                return false;
+            }
+
             var updated = false;
             var toResize = new List<Tuple<MediaCover, bool>>();
 
@@ -227,6 +246,11 @@ namespace NzbDrone.Core.MediaCover
 
         public bool EnsureAlbumCovers(Album album)
         {
+            if (!_configService.DownloadMediaCovers)
+            {
+                return false;
+            }
+
             var updated = false;
 
             foreach (var cover in album.Images.Where(e => e.CoverType == MediaCoverTypes.Cover))
