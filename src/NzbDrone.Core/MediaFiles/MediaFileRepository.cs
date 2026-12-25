@@ -76,7 +76,14 @@ namespace NzbDrone.Core.MediaFiles
 
         public List<TrackFile> GetFilesByArtist(int artistId)
         {
-            return Query(Builder().LeftJoin<Track, AlbumRelease>((t, r) => t.AlbumReleaseId == r.Id)
+            // Inner joins on purpose: with the left joins of Builder(), SQLite has to start from TrackFiles
+            // and reads the whole table. The filters below drop the unmatched rows in any case.
+            return Query(new SqlBuilder(_database.DatabaseType)
+                         .Join<TrackFile, Track>((t, x) => t.Id == x.TrackFileId)
+                         .Join<TrackFile, Album>((t, a) => t.AlbumId == a.Id)
+                         .Join<Album, Artist>((album, artist) => album.ArtistMetadataId == artist.ArtistMetadataId)
+                         .Join<Artist, ArtistMetadata>((a, m) => a.ArtistMetadataId == m.Id)
+                         .Join<Track, AlbumRelease>((t, r) => t.AlbumReleaseId == r.Id)
                          .Where<AlbumRelease>(r => r.Monitored == true)
                          .Where<Artist>(a => a.Id == artistId));
         }
