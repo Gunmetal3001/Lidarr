@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using NzbDrone.Common;
+using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Core.Datastore;
 using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Music;
@@ -116,7 +119,16 @@ namespace NzbDrone.Core.MediaFiles
         {
             // ensure path ends with a single trailing path separator to avoid matching partial paths
             var safePath = path.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return _database.Query<TrackFile>(new SqlBuilder(_database.DatabaseType).Where<TrackFile>(x => x.Path.StartsWith(safePath))).ToList();
+            var builder = new SqlBuilder(_database.DatabaseType).Where<TrackFile>(x => x.Path.StartsWith(safePath));
+
+            // LIKE cannot use the Path index. Where paths are case sensitive, a range on the index finds the folder's files directly
+            if (OsInfo.IsNotWindows && _database.DatabaseType == DatabaseType.SQLite)
+            {
+                var upperBound = safePath.Substring(0, safePath.Length - 1) + (char)(Path.DirectorySeparatorChar + 1);
+                builder.Where("\"TrackFiles\".\"Path\" >= @PathFrom AND \"TrackFiles\".\"Path\" < @PathTo", new { PathFrom = safePath, PathTo = upperBound });
+            }
+
+            return _database.Query<TrackFile>(builder).ToList();
         }
 
         public TrackFile GetFileWithPath(string path)
@@ -126,16 +138,44 @@ namespace NzbDrone.Core.MediaFiles
 
         public List<TrackFile> GetFileWithPath(List<string> paths)
         {
-            // use more limited join for speed
-            var builder = new SqlBuilder(_database.DatabaseType)
-                .LeftJoin<TrackFile, Track>((f, t) => f.Id == t.TrackFileId);
-
             var dict = new Dictionary<int, TrackFile>();
-            _ = _database.QueryJoined<TrackFile, Track>(builder, (file, track) => MapTrack(dict, file, track)).ToList();
+
+            if (OsInfo.IsWindows)
+            {
+                // Paths are not case sensitive, so compare them all in code
+                if (paths.Any())
+                {
+                    QueryWithTracks(dict, null);
+                }
+            }
+            else
+            {
+                // Read only the wanted files, in batches that stay below the database parameter limit
+                foreach (var batch in paths.Chunk(500))
+                {
+                    var wanted = batch.ToList();
+                    QueryWithTracks(dict, x => wanted.Contains(x.Path));
+                }
+            }
+
             var all = dict.Values.ToList();
 
             var joined = all.Join(paths, x => x.Path, x => x, (file, path) => file, PathEqualityComparer.Instance).ToList();
             return joined;
+        }
+
+        private void QueryWithTracks(Dictionary<int, TrackFile> dict, Expression<Func<TrackFile, bool>> where)
+        {
+            // use more limited join for speed
+            var builder = new SqlBuilder(_database.DatabaseType)
+                .LeftJoin<TrackFile, Track>((f, t) => f.Id == t.TrackFileId);
+
+            if (where != null)
+            {
+                builder.Where(where);
+            }
+
+            _ = _database.QueryJoined<TrackFile, Track>(builder, (file, track) => MapTrack(dict, file, track)).ToList();
         }
 
         private TrackFile MapTrack(Dictionary<int, TrackFile> dict, TrackFile file, Track track)

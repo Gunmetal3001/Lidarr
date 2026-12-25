@@ -60,6 +60,13 @@ namespace NzbDrone.Core.Test.MediaFiles
                 .TheNext(1)
                 .With(c => c.Path = @"C:\Test\Path\Artist\somefile2.flac".AsOsAgnostic())
                 .BuildListOfNew();
+
+            // All paths must be valid, they are compared as paths
+            foreach (var file in files.Skip(2))
+            {
+                file.Path = $@"C:\Test\Other\{file.Path}".AsOsAgnostic();
+            }
+
             Db.InsertMany(files);
 
             var track = Builder<Track>.CreateListOfSize(10)
@@ -146,6 +153,41 @@ namespace NzbDrone.Core.Test.MediaFiles
 
             var firstReleaseFiles = Subject.GetFilesWithBasePath(dir.AsOsAgnostic());
             firstReleaseFiles.Should().HaveCount(2);
+        }
+
+        [Test]
+        public void get_files_by_paths_should_return_only_those_files_with_tracks()
+        {
+            VerifyData();
+            var paths = new List<string>
+            {
+                @"C:\Test\Path\Artist\somefile2.flac".AsOsAgnostic(),
+                @"C:\Test\Path\Artist\missing.flac".AsOsAgnostic()
+            };
+
+            var files = Subject.GetFileWithPath(paths);
+
+            files.Should().ContainSingle();
+            files.Single().Path.Should().Be(paths[0]);
+            files.Single().Tracks.Value.Should().ContainSingle();
+        }
+
+        [Test]
+        public void get_files_by_paths_should_work_with_more_paths_than_one_batch()
+        {
+            VerifyData();
+            var paths = Enumerable.Range(0, 1200).Select(i => $@"C:\Test\Path\Artist\missing{i}.flac".AsOsAgnostic()).ToList();
+            paths.Add(@"C:\Test\Path\Artist\somefile1.flac".AsOsAgnostic());
+
+            Subject.GetFileWithPath(paths).Should().ContainSingle();
+        }
+
+        [Test]
+        public void get_files_by_paths_should_return_nothing_for_no_paths()
+        {
+            VerifyData();
+
+            Subject.GetFileWithPath(new List<string>()).Should().BeEmpty();
         }
 
         [Test]
