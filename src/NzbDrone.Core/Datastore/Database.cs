@@ -75,6 +75,9 @@ namespace NzbDrone.Core.Datastore
                 using (var db = _datamapperFactory())
                 {
                     db.Execute("Vacuum;");
+
+                    // Refresh the query planner statistics, without them large libraries get slow query plans
+                    db.Execute("ANALYZE;");
                 }
 
                 _logger.Info("{0} database compressed", _databaseName);
