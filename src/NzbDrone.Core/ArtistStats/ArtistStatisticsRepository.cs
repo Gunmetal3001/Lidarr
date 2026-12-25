@@ -43,9 +43,12 @@ namespace NzbDrone.Core.ArtistStats
 
         private List<AlbumStatistics> MapResults(List<AlbumStatistics> tracksResult, List<AlbumStatistics> filesResult)
         {
+            // A lookup by key, a search of the file list for every album takes minutes on large libraries
+            var files = filesResult.ToDictionary(f => (f.ArtistId, f.AlbumId));
+
             tracksResult.ForEach(e =>
             {
-                var file = filesResult.SingleOrDefault(f => f.ArtistId == e.ArtistId & f.AlbumId == e.AlbumId);
+                files.TryGetValue((e.ArtistId, e.AlbumId), out var file);
 
                 e.SizeOnDisk = file?.SizeOnDisk ?? 0;
             });
