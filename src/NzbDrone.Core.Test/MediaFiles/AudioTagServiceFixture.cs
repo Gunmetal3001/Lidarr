@@ -465,5 +465,35 @@ namespace NzbDrone.Core.Test.MediaFiles.AudioTagServiceFixture
 
             Subject.ReadAudioTag(_copiedFile).Genres.Should().Equal("Rock", "Alternative Rock", "Blues");
         }
+
+        [TestCase("nin.mp3", true, false)]
+        [TestCase("nin.mp3", false, true)]
+        [TestCase("nin.flac", true, false)]
+        [TestCase("nin.flac", false, true)]
+        [TestCase("nin.m4a", true, false)]
+        [TestCase("nin.m4a", false, true)]
+        public void scrub_should_keep_embedded_art_only_if_cover_downloads_are_disabled(string filename, bool downloadCovers, bool shouldKeep)
+        {
+            Mocker.GetMock<IConfigService>()
+                .Setup(x => x.ScrubAudioTags)
+                .Returns(true);
+
+            Mocker.GetMock<IConfigService>()
+                .Setup(x => x.DownloadMediaCovers)
+                .Returns(downloadCovers);
+
+            GivenFileCopy(filename);
+            _testTags.Write(_copiedFile);
+            Subject.ReadAudioTag(_copiedFile).ImageSize.Should().Be(_testTags.ImageSize);
+
+            var file = GivenPopulatedTrackfile(0);
+            file.Path = _copiedFile;
+
+            Subject.WriteTags(file, false, true);
+
+            var result = Subject.ReadAudioTag(_copiedFile);
+            result.ImageSize.Should().Be(shouldKeep ? _testTags.ImageSize : 0);
+            result.Title.Should().Be(file.Tracks.Value.First().Title);
+        }
     }
 }

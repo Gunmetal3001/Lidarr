@@ -312,6 +312,13 @@ namespace NzbDrone.Core.Configuration
             set { SetValue("EmbedCoverArt", value); }
         }
 
+        public bool DownloadMediaCovers
+        {
+            get { return GetValueBoolean("DownloadMediaCovers", true); }
+
+            set { SetValue("DownloadMediaCovers", value); }
+        }
+
         public int FirstDayOfWeek
         {
             get { return GetValueInt("FirstDayOfWeek", (int)CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek); }

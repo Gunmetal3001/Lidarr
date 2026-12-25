@@ -5,6 +5,7 @@ using Lidarr.Api.V1.Albums;
 using Lidarr.Api.V1.Artist;
 using Lidarr.Http;
 using Microsoft.AspNetCore.Mvc;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaCover;
 using NzbDrone.Core.MetadataSource;
 using NzbDrone.Core.Organizer;
@@ -17,12 +18,14 @@ namespace Lidarr.Api.V1.Search
         private readonly ISearchForNewEntity _searchProxy;
         private readonly IBuildFileNames _fileNameBuilder;
         private readonly IMapCoversToLocal _coverMapper;
+        private readonly IConfigService _configService;
 
-        public SearchController(ISearchForNewEntity searchProxy, IBuildFileNames fileNameBuilder, IMapCoversToLocal coverMapper)
+        public SearchController(ISearchForNewEntity searchProxy, IBuildFileNames fileNameBuilder, IMapCoversToLocal coverMapper, IConfigService configService)
         {
             _searchProxy = searchProxy;
             _fileNameBuilder = fileNameBuilder;
             _coverMapper = coverMapper;
+            _configService = configService;
         }
 
         [HttpGet]
@@ -31,6 +34,12 @@ namespace Lidarr.Api.V1.Search
         {
             var searchResults = _searchProxy.SearchForNewEntity(term);
             return MapToResource(searchResults).ToList();
+        }
+
+        // Without downloaded art, search results (also library items) show proxied art
+        private int CoverEntityId(int id)
+        {
+            return _configService.DownloadMediaCovers ? id : 0;
         }
 
         private IEnumerable<SearchResource> MapToResource(IEnumerable<object> results)
@@ -46,7 +55,7 @@ namespace Lidarr.Api.V1.Search
                     resource.Artist = artist.ToResource();
                     resource.ForeignId = artist.ForeignArtistId;
 
-                    _coverMapper.ConvertToLocalUrls(resource.Artist.Id, MediaCoverEntity.Artist, resource.Artist.Images);
+                    _coverMapper.ConvertToLocalUrls(CoverEntityId(resource.Artist.Id), MediaCoverEntity.Artist, resource.Artist.Images);
 
                     var poster = artist.Metadata.Value.Images.FirstOrDefault(c => c.CoverType == MediaCoverTypes.Poster);
 
@@ -62,7 +71,7 @@ namespace Lidarr.Api.V1.Search
                     resource.Album = album.ToResource();
                     resource.ForeignId = album.ForeignAlbumId;
 
-                    _coverMapper.ConvertToLocalUrls(resource.Album.Id, MediaCoverEntity.Album, resource.Album.Images);
+                    _coverMapper.ConvertToLocalUrls(CoverEntityId(resource.Album.Id), MediaCoverEntity.Album, resource.Album.Images);
 
                     var cover = album.Images.FirstOrDefault(c => c.CoverType == MediaCoverTypes.Cover);
 

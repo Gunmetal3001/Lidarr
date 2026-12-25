@@ -9,6 +9,9 @@ namespace Lidarr.Api.V1.Config
         public WriteAudioTagsType WriteAudioTags { get; set; }
         public bool ScrubAudioTags { get; set; }
         public bool EmbedCoverArt { get; set; }
+
+        // On by default, so that clients that do not know this setting do not turn it off when they save the others
+        public bool DownloadMediaCovers { get; set; } = true;
     }
 
     public static class MetadataProviderConfigResourceMapper
@@ -21,6 +24,7 @@ namespace Lidarr.Api.V1.Config
                 WriteAudioTags = model.WriteAudioTags,
                 ScrubAudioTags = model.ScrubAudioTags,
                 EmbedCoverArt = model.EmbedCoverArt,
+                DownloadMediaCovers = model.DownloadMediaCovers,
             };
         }
     }

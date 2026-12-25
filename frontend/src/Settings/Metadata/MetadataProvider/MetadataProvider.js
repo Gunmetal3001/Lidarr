@@ -93,6 +93,22 @@ function MetadataProvider(props) {
               </FormGroup>
 
             </FieldSet>
+
+            <FieldSet legend={translate('CoverArt')}>
+              <FormGroup>
+                <FormLabel>
+                  {translate('DownloadMediaCovers')}
+                </FormLabel>
+
+                <FormInputGroup
+                  type={inputTypes.CHECK}
+                  name="downloadMediaCovers"
+                  helpText={translate('DownloadMediaCoversHelpText')}
+                  onChange={onInputChange}
+                  {...settings.downloadMediaCovers}
+                />
+              </FormGroup>
+            </FieldSet>
           </Form>
       }
     </div>

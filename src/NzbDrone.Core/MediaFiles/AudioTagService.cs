@@ -231,6 +231,32 @@ namespace NzbDrone.Core.MediaFiles
             tags.Write(path);
         }
 
+        private bool KeepEmbeddedArt()
+        {
+            // Without downloaded covers there is no new art to embed, so a scrub must not remove the art that is there
+            return !_configService.ScrubAudioTags || (_configService.EmbedCoverArt && !_configService.DownloadMediaCovers);
+        }
+
+        private void ScrubTags(string path, bool keepPictures)
+        {
+            var pictures = Array.Empty<IPicture>();
+
+            if (keepPictures)
+            {
+                using var source = TagLib.File.Create(path);
+                pictures = source.Tag.Pictures.Select(x => (IPicture)new Picture(x)).ToArray();
+            }
+
+            RemoveAllTags(path);
+
+            if (pictures.Any())
+            {
+                using var target = TagLib.File.Create(path);
+                target.Tag.Pictures = pictures;
+                target.Save();
+            }
+        }
+
         public void WriteTags(TrackFile trackfile, bool newDownload, bool force = false)
         {
             if (!force)
@@ -253,7 +279,7 @@ namespace NzbDrone.Core.MediaFiles
             var newTags = GetTrackMetadata(trackfile);
 
             // We don't overwrite image when new image is null
-            if (newTags.ImageFile == null && !_configService.ScrubAudioTags)
+            if (newTags.ImageFile == null && KeepEmbeddedArt())
             {
                 newTags.ImageSize = oldTags.ImageSize;
             }
@@ -271,7 +297,7 @@ namespace NzbDrone.Core.MediaFiles
             if (_configService.ScrubAudioTags)
             {
                 _logger.Debug($"Scrubbing tags for {trackfile}");
-                RemoveAllTags(path);
+                ScrubTags(path, newTags.ImageFile == null && KeepEmbeddedArt());
             }
 
             _logger.Debug($"Writing tags for {trackfile}");
@@ -405,7 +431,7 @@ namespace NzbDrone.Core.MediaFiles
                 var newTags = GetTrackMetadata(f);
 
                 // We don't overwrite image when new image is null
-                if (newTags.ImageFile == null && !_configService.ScrubAudioTags)
+                if (newTags.ImageFile == null && KeepEmbeddedArt())
                 {
                     newTags.ImageSize = oldTags.ImageSize;
                 }

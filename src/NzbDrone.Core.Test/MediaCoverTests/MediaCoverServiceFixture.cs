@@ -10,7 +10,9 @@ using NUnit.Framework;
 using NzbDrone.Common.Disk;
 using NzbDrone.Common.EnvironmentInfo;
 using NzbDrone.Common.Http;
+using NzbDrone.Core.Configuration;
 using NzbDrone.Core.MediaCover;
+using NzbDrone.Core.Messaging.Events;
 using NzbDrone.Core.Music;
 using NzbDrone.Core.Music.Events;
 using NzbDrone.Core.Test.Framework;
@@ -41,6 +43,85 @@ namespace NzbDrone.Core.Test.MediaCoverTests
 
             _httpResponse = new HttpResponse(null, new HttpHeader(), "");
             Mocker.GetMock<IHttpClient>().Setup(c => c.Head(It.IsAny<HttpRequest>())).Returns(_httpResponse);
+            Mocker.GetMock<IConfigService>().SetupGet(c => c.DownloadMediaCovers).Returns(true);
+        }
+
+        private void GivenCoverDownloadsDisabled()
+        {
+            Mocker.GetMock<IConfigService>().SetupGet(c => c.DownloadMediaCovers).Returns(false);
+        }
+
+        [Test]
+        public void should_not_download_covers_on_artist_refresh_if_disabled()
+        {
+            GivenCoverDownloadsDisabled();
+
+            Mocker.GetMock<IAlbumService>()
+                  .Setup(v => v.GetAlbumsByArtist(It.IsAny<int>()))
+                  .Returns(new List<Album> { _album });
+
+            Subject.HandleAsync(new ArtistRefreshCompleteEvent(_artist));
+
+            Mocker.GetMock<IHttpClient>().Verify(v => v.Head(It.IsAny<HttpRequest>()), Times.Never());
+            Mocker.GetMock<IHttpClient>().Verify(v => v.DownloadFile(It.IsAny<string>(), It.IsAny<string>()), Times.Never());
+            Mocker.GetMock<IImageResizer>().Verify(v => v.Resize(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never());
+            Mocker.GetMock<IEventAggregator>().Verify(v => v.PublishEvent(It.Is<MediaCoversUpdatedEvent>(e => !e.Updated)), Times.Once());
+        }
+
+        [Test]
+        public void should_not_download_album_covers_if_disabled()
+        {
+            GivenCoverDownloadsDisabled();
+
+            Subject.EnsureAlbumCovers(_album).Should().BeFalse();
+
+            Mocker.GetMock<IHttpClient>().Verify(v => v.Head(It.IsAny<HttpRequest>()), Times.Never());
+        }
+
+        [Test]
+        public void should_remove_library_cover_urls_if_disabled()
+        {
+            GivenCoverDownloadsDisabled();
+
+            var covers = new List<MediaCover.MediaCover>
+                {
+                    new MediaCover.MediaCover
+                    {
+                        Url = "http://dummy.com/test.jpg",
+                        RemoteUrl = "http://dummy.com/test.jpg",
+                        CoverType = MediaCoverTypes.Banner
+                    }
+                };
+
+            Subject.ConvertToLocalUrls(12, MediaCoverEntity.Artist, covers);
+
+            covers.Single().Url.Should().BeNull();
+            covers.Single().RemoteUrl.Should().Be("http://dummy.com/test.jpg");
+            Mocker.GetMock<IMediaCoverProxy>().Verify(v => v.RegisterUrl(It.IsAny<string>()), Times.Never());
+            Mocker.GetMock<IDiskProvider>().Verify(v => v.FileExists(It.IsAny<string>()), Times.Never());
+        }
+
+        [Test]
+        public void should_proxy_cover_urls_of_new_items_if_disabled()
+        {
+            GivenCoverDownloadsDisabled();
+
+            Mocker.GetMock<IMediaCoverProxy>()
+                  .Setup(v => v.RegisterUrl("http://dummy.com/test.jpg"))
+                  .Returns("/MediaCoverProxy/hash/test.jpg");
+
+            var covers = new List<MediaCover.MediaCover>
+                {
+                    new MediaCover.MediaCover
+                    {
+                        RemoteUrl = "http://dummy.com/test.jpg",
+                        CoverType = MediaCoverTypes.Banner
+                    }
+                };
+
+            Subject.ConvertToLocalUrls(0, MediaCoverEntity.Artist, covers);
+
+            covers.Single().Url.Should().Be("/MediaCoverProxy/hash/test.jpg");
         }
 
         [TestCase(".png")]
